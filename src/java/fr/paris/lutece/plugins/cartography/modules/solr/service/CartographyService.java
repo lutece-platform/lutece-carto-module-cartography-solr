@@ -36,6 +36,7 @@ package fr.paris.lutece.plugins.cartography.modules.solr.service;
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -44,6 +45,7 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 import org.apache.commons.lang3.StringUtils;
+import org.apache.commons.text.StringEscapeUtils;
 
 import java.util.Map.Entry;
 
@@ -88,6 +90,7 @@ public class CartographyService
     public static final String PARAMETER_SOLR_ROLE = "RoleUser_text";
     public static final String MARK_LIMIT_VERTEX = "limit_vertex";
 
+    private static final Pattern PATTERN_MARKER = Pattern.compile( "\\[(.+?)\\]" );
     private static final String PROPERTY_LIMIT_VERTEX = "map.limit.vertex";
     private static final String PROPERTY_LIMIT_RESULT_SOLR = "map.limit.result.solr";
 
@@ -103,6 +106,11 @@ public class CartographyService
     {
         List<HashMap<String, Object>> points = new ArrayList<>( listResultsGeoloc.size( ) );
         Map<String, String> iconKeysCache = new HashMap<>( );
+        String strPopupContent = ( datalayer != null ) ? StringUtils.defaultString( datalayer.getPopupContent( ) ) : StringUtils.EMPTY;
+        // One request for all the objects of the layer, and none if the popup has no marker
+        Map<String, Map<String, String>> mapMarkerValues = PATTERN_MARKER.matcher( strPopupContent ).find( )
+                ? CartoSolrMarkerProvider.findMarkerValues( listResultsGeoloc.stream( ).map( SolrSearchResult::getId ).toList( ) )
+                : Collections.emptyMap( );
 
         for ( SolrSearchResult result : listResultsGeoloc )
         {
@@ -154,16 +162,8 @@ public class CartographyService
                     if ( datalayer != null )
                     {
                         h.put( MARK_DATA_LAYER_TITLE, datalayer.getTitle( ) );
-                        if ( datalayer.getPopupContent( ) != null && !datalayer.getPopupContent( ).isEmpty( ) )
-                        {
-                            String popupContent = replaceMarker( datalayer.getPopupContent( ), uid, datalayer.getSolrTag( ) );
-                            popupContent = popupContent.replaceAll( "[\\r\\n]+", "" );
-                            h.put( MARK_DATA_LAYER_POPUP, popupContent );
-                        }
-                        else
-                        {
-                            h.put( MARK_DATA_LAYER_POPUP, StringUtils.EMPTY );
-                        }
+                        String strPopup = replaceMarker( strPopupContent, mapMarkerValues.getOrDefault( uid, Collections.emptyMap( ) ) );
+                        h.put( MARK_DATA_LAYER_POPUP, strPopup.replaceAll( "[\\r\\n]+", " " ) );
                         h.put( MARK_DATA_LAYER, datalayer );
 
                     }
@@ -199,34 +199,39 @@ public class CartographyService
         return points;
     }
 
-    // public static String replaceTokens(String text, Map<String, String> replacements)
+    /**
+     * Replaces the markers of a popup by the values of an object
+     * 
+     * @param text
+     *            the content of the popup
+     * @param uid
+     *            the uid of the object in the index
+     * @param solrTag
+     *            the tag of the data layer
+     * @return the content with the values
+     */
     public static String replaceMarker( String text, String uid, String solrTag )
     {
-        Pattern pattern = Pattern.compile( "\\[(.+?)\\]" );
-        Matcher matcher = pattern.matcher( text );
-        StringBuffer buffer = new StringBuffer( );
+        return replaceMarker( text, CartoSolrMarkerProvider.findMarkerValues( List.of( uid ) ).getOrDefault( uid, Collections.emptyMap( ) ) );
+    }
 
-        CartoSolrMarkerProvider cartoMarker = new CartoSolrMarkerProvider( );
+    /**
+     * Replaces the markers of a popup by the given values. The values are texts, some typed by the users: they are escaped, unlike the content of the popup,
+     * which is the HTML of the administrator.
+     * 
+     * @param strText
+     *            the content of the popup
+     * @param mapValues
+     *            the values by marker name. A marker without value is replaced by a space
+     * @return the content with the values
+     */
+    static String replaceMarker( String strText, Map<String, String> mapValues )
+    {
+        return PATTERN_MARKER.matcher( strText ).replaceAll( matcher -> {
+            String strValue = mapValues.get( matcher.group( 1 ) );
 
-        while ( matcher.find( ) )
-        {
-            Map<String, String> replacements = cartoMarker.valueMarker( matcher.group( 1 ), solrTag, uid );
-            String replacement = replacements.get( matcher.group( 1 ) );
-            if ( replacement != null )
-            {
-                // matcher.appendReplacement(buffer, replacement);
-                // see comment
-                matcher.appendReplacement( buffer, "" );
-                buffer.append( replacement );
-            }
-            else
-            {
-                matcher.appendReplacement( buffer, "" );
-                buffer.append( " " );
-            }
-        }
-        matcher.appendTail( buffer );
-        return buffer.toString( );
+            return ( strValue != null ) ? Matcher.quoteReplacement( StringEscapeUtils.escapeHtml4( strValue ) ) : " ";
+        } );
     }
 
     /**
