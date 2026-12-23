@@ -40,7 +40,8 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Map.Entry;
-import java.util.Optional;
+
+import org.apache.commons.lang3.math.NumberUtils;
 
 import fr.paris.lutece.plugins.carto.business.Coordonnee;
 import fr.paris.lutece.plugins.carto.business.CoordonneeHome;
@@ -56,20 +57,17 @@ import fr.paris.lutece.plugins.leaflet.business.GeolocItem;
 import fr.paris.lutece.plugins.leaflet.business.GeolocItemPolygon;
 import fr.paris.lutece.plugins.leaflet.service.IconService;
 import fr.paris.lutece.plugins.search.solr.business.SolrSearchResult;
-import fr.paris.lutece.plugins.search.solr.indexer.SolrIndexerService;
 import fr.paris.lutece.plugins.search.solr.indexer.SolrItem;
-import fr.paris.lutece.portal.service.admin.AccessDeniedException;
 import fr.paris.lutece.portal.service.message.SiteMessage;
 import fr.paris.lutece.portal.service.message.SiteMessageException;
 import fr.paris.lutece.portal.service.message.SiteMessageService;
-import fr.paris.lutece.portal.service.util.AppException;
 import fr.paris.lutece.portal.service.util.AppLogService;
 import fr.paris.lutece.portal.util.mvc.commons.annotations.Action;
 import fr.paris.lutece.portal.util.mvc.commons.annotations.View;
 import fr.paris.lutece.portal.util.mvc.xpage.MVCApplication;
 import fr.paris.lutece.portal.util.mvc.xpage.annotations.Controller;
+import fr.paris.lutece.portal.web.constants.Messages;
 import fr.paris.lutece.portal.web.xpages.XPage;
-import fr.paris.lutece.util.url.UrlItem;
 import jakarta.enterprise.context.SessionScoped;
 import jakarta.inject.Named;
 import jakarta.servlet.http.HttpServletRequest;
@@ -84,40 +82,21 @@ public class CoordinateXPage extends MVCApplication
 {
     // Templates
     private static final String TEMPLATE_SHOW_MAP_COORDINATE = "/skin/plugins/carto/show_map_coordinate.html";
-    private static final String TEMPLATE_CREATE_COORDONNEE = "/skin/plugins/carto/create_coordonnee.html";
-    private static final String TEMPLATE_MODIFY_COORDONNEE = "/skin/plugins/carto/modify_coordonnee.html";
 
     // Parameters
-    private static final String PARAMETER_ID_COORDONNEE = "id";
+    private static final String PARAMETER_ID_DATA_LAYER = "iddatalayer";
     private static final String PARAMETER_SOLR_GEOJSON = "DataLayer_text";
     private static final String PARAMETER_ID_MAP = "idMap";
 
     // Markers
     private static final String MARK_COORDONNEE_LIST = "coordonnee_list";
-    private static final String MARK_COORDONNEE = "coordonnee";
-
-    // Message
-    private static final String MESSAGE_CONFIRM_REMOVE_COORDONNEE = "carto.message.confirmRemoveCoordonnee";
 
     // Views
     private static final String VIEW_MANAGE_COORDONNEES = "manageCoordonnees";
-    private static final String VIEW_CREATE_COORDONNEE = "createCoordonnee";
-    private static final String VIEW_MODIFY_COORDONNEE = "modifyCoordonnee";
 
     // Actions
     private static final String ACTION_CREATE_COORDONNEE = "createCoordonnee";
-    private static final String ACTION_MODIFY_COORDONNEE = "modifyCoordonnee";
-    private static final String ACTION_REMOVE_COORDONNEE = "removeCoordonnee";
     private static final String ACTION_LOAD_MAP = "loadMap";
-    private static final String ACTION_CONFIRM_REMOVE_COORDONNEE = "confirmRemoveCoordonnee";
-
-    // Infos
-    private static final String INFO_COORDONNEE_CREATED = "carto.info.coordonnee.created";
-    private static final String INFO_COORDONNEE_UPDATED = "carto.info.coordonnee.updated";
-    private static final String INFO_COORDONNEE_REMOVED = "carto.info.coordonnee.removed";
-
-    // Errors
-    private static final String ERROR_RESOURCE_NOT_FOUND = "Resource not found";
 
     private static final String MARK_POINTS = "points";
     private static final String MARK_POINTS_GEOJSON = "geojson";
@@ -134,8 +113,7 @@ public class CoordinateXPage extends MVCApplication
     private static final String MARK_BASEMAP = "basemap";
 
     // Session variable to store working values
-    private Coordonnee _coordonnee;
-    private static int _idMap = 0;
+    private int _idMap = 0;
 
     /**
      * return the form to manage coordonnees
@@ -144,10 +122,9 @@ public class CoordinateXPage extends MVCApplication
      *            The Http request
      * @return the html code of the list of coordonnees
      */
-    @View( value = VIEW_MANAGE_COORDONNEES, defaultView = true )
+    @View( value = VIEW_MANAGE_COORDONNEES, defaultView = true, securityTokenAction = ACTION_CREATE_COORDONNEE )
     public XPage getManageCoordonnees( HttpServletRequest request )
     {
-        _coordonnee = null;
         Map<String, Object> model = getModel( );
         model.put( MARK_LIST_MAP, MapTemplateHome.getMapTemplatesReferenceList( ) );
         
@@ -277,44 +254,26 @@ public class CoordinateXPage extends MVCApplication
     }
 
     /**
-     * Returns the form to create a coordonnee
-     *
-     * @param request
-     *            The Http request
-     * @return the html code of the coordonnee form
-     */
-    @View( VIEW_CREATE_COORDONNEE )
-    public XPage getCreateCoordonnee( HttpServletRequest request )
-    {
-        _coordonnee = ( _coordonnee != null ) ? _coordonnee : new Coordonnee( );
-
-        Map<String, Object> model = getModel( );
-        model.put( MARK_COORDONNEE, _coordonnee );
-
-        return getXPage( TEMPLATE_CREATE_COORDONNEE, getLocale( request ), model );
-    }
-
-    /**
      * Process the data capture form of a new coordonnee
      *
      * @param request
      *            The Http Request
      * @return The Jsp URL of the process result
-     * @throws AccessDeniedException
+     * @throws SiteMessageException
+     *             if the data layer cannot be edited by the users
      */
-    @Action( value = ACTION_CREATE_COORDONNEE, securityTokenDisabled = true  )
-    public XPage doCreateCoordonnee( HttpServletRequest request ) throws AccessDeniedException
+    @Action( ACTION_CREATE_COORDONNEE )
+    public XPage doCreateCoordonnee( HttpServletRequest request ) throws SiteMessageException
     {
-        // Data Layer
-        DataLayer datalayer = new DataLayer( );
-        if ( request.getParameter( "iddatalayer" ) != null && !request.getParameter( "iddatalayer" ).isEmpty( ) )
+        // The page only proposes the editable layer of the map: the layer of the request is checked again
+        DataLayer datalayer = DataLayerHome.findByPrimaryKey( NumberUtils.toInt( request.getParameter( PARAMETER_ID_DATA_LAYER ) ) ).orElse( null );
+
+        if ( datalayer == null || !CartographyService.isEditable( datalayer ) )
         {
-            Optional<DataLayer> dlayer = DataLayerHome.findByPrimaryKey( Integer.valueOf( request.getParameter( "iddatalayer" ) ) );
-            if ( dlayer.isPresent( ) )
-            {
-                datalayer = dlayer.get( );
-            }
+            SiteMessageService.setMessage( request, Messages.USER_ACCESS_DENIED, SiteMessage.TYPE_STOP );
         }
+
+        List<Coordonnee> listCreated = new ArrayList<>( );
 
         // Point
         if ( request.getParameter( "coordinate_x" ) != null && !request.getParameter( "coordinate_x" ).isEmpty( )
@@ -342,29 +301,29 @@ public class CoordinateXPage extends MVCApplication
 
             coord.setGeoJson( geolocItem.toJSON( ) );
             coord.setDataLayer( datalayer );
-            CoordonneeHome.create( coord );
+            listCreated.add( CoordonneeHome.create( coord ) );
         }
 
         // Polygon
         String coordPolygon = request.getParameter( "coordinate_polygon" );
         if ( coordPolygon != null && !coordPolygon.isEmpty( ) )
         {
-            createCoordinate( coordPolygon, GeolocItem.VALUE_GEOMETRY_TYPE_POLYGON, datalayer );
+            listCreated.add( createCoordinate( coordPolygon, GeolocItem.VALUE_GEOMETRY_TYPE_POLYGON, datalayer ) );
         }
 
         // Polyline
         String coordPolyline = request.getParameter( "coordinate_polyline" );
         if ( coordPolyline != null && !coordPolyline.isEmpty( ) )
         {
-            createCoordinate( coordPolyline, GeolocItem.VALUE_GEOMETRY_TYPE_POLYLINE, datalayer );
+            listCreated.add( createCoordinate( coordPolyline, GeolocItem.VALUE_GEOMETRY_TYPE_POLYLINE, datalayer ) );
         }
 
-        SolrIndexerService.processIndexing( true );
+        CartographyService.index( listCreated );
 
         return redirectView( request, VIEW_MANAGE_COORDONNEES );
     }
 
-    private static void createCoordinate( String coordinate, String strTypeGeometry, DataLayer datalayer )
+    private static Coordonnee createCoordinate( String coordinate, String strTypeGeometry, DataLayer datalayer )
     {
         String [ ] lstCoordPolygon = coordinate.split( ";" );
 
@@ -405,7 +364,8 @@ public class CoordinateXPage extends MVCApplication
         coord.setCoordonneeY( 0.0 );
         coord.setGeoJson( geoPolygon.toJSON( ) );
         coord.setDataLayer( datalayer );
-        CoordonneeHome.create( coord );
+
+        return CoordonneeHome.create( coord );
     }
 
     /**
@@ -420,93 +380,6 @@ public class CoordinateXPage extends MVCApplication
     {
         _idMap = Integer.parseInt( request.getParameter( PARAMETER_ID_MAP ) );
         // addInfo( INFO_COORDONNEE_REMOVED, getLocale( request ) );
-
-        return redirectView( request, VIEW_MANAGE_COORDONNEES );
-    }
-
-    /**
-     * Manages the removal form of a coordonnee whose identifier is in the http request
-     *
-     * @param request
-     *            The Http request
-     * @return the html code to confirm
-     * @throws fr.paris.lutece.portal.service.message.SiteMessageException
-     *             {@link fr.paris.lutece.portal.service.message.SiteMessageException}
-     */
-    @Action( ACTION_CONFIRM_REMOVE_COORDONNEE )
-    public XPage getConfirmRemoveCoordonnee( HttpServletRequest request ) throws SiteMessageException
-    {
-        int nId = Integer.parseInt( request.getParameter( PARAMETER_ID_COORDONNEE ) );
-
-        UrlItem url = new UrlItem( getActionFullUrl( ACTION_REMOVE_COORDONNEE ) );
-        url.addParameter( PARAMETER_ID_COORDONNEE, nId );
-
-        SiteMessageService.setMessage( request, MESSAGE_CONFIRM_REMOVE_COORDONNEE, SiteMessage.TYPE_CONFIRMATION, url.getUrl( ) );
-        return null;
-    }
-
-    /**
-     * Handles the removal form of a coordonnee
-     *
-     * @param request
-     *            The Http request
-     * @return the jsp URL to display the form to manage coordonnees
-     */
-    @Action( ACTION_REMOVE_COORDONNEE )
-    public XPage doRemoveCoordonnee( HttpServletRequest request )
-    {
-        int nId = Integer.parseInt( request.getParameter( PARAMETER_ID_COORDONNEE ) );
-        CoordonneeHome.remove( nId );
-        addInfo( INFO_COORDONNEE_REMOVED, getLocale( request ) );
-
-        return redirectView( request, VIEW_MANAGE_COORDONNEES );
-    }
-
-    /**
-     * Returns the form to update info about a coordonnee
-     *
-     * @param request
-     *            The Http request
-     * @return The HTML form to update info
-     */
-    @View( VIEW_MODIFY_COORDONNEE )
-    public XPage getModifyCoordonnee( HttpServletRequest request )
-    {
-        int nId = Integer.parseInt( request.getParameter( PARAMETER_ID_COORDONNEE ) );
-
-        if ( _coordonnee == null || ( _coordonnee.getId( ) != nId ) )
-        {
-            Optional<Coordonnee> optCoordonnee = CoordonneeHome.findByPrimaryKey( nId );
-            _coordonnee = optCoordonnee.orElseThrow( ( ) -> new AppException( ERROR_RESOURCE_NOT_FOUND ) );
-        }
-
-        Map<String, Object> model = getModel( );
-        model.put( MARK_COORDONNEE, _coordonnee );
-
-        return getXPage( TEMPLATE_MODIFY_COORDONNEE, getLocale( request ), model );
-    }
-
-    /**
-     * Process the change form of a coordonnee
-     *
-     * @param request
-     *            The Http request
-     * @return The Jsp URL of the process result
-     * @throws AccessDeniedException
-     */
-    @Action( value = ACTION_MODIFY_COORDONNEE )
-    public XPage doModifyCoordonnee( HttpServletRequest request ) throws AccessDeniedException
-    {
-        populate( _coordonnee, request, getLocale( request ) );
-
-        // Check constraints
-        if ( !validateBean( _coordonnee ) )
-        {
-            return redirect( request, VIEW_MODIFY_COORDONNEE, PARAMETER_ID_COORDONNEE, _coordonnee.getId( ) );
-        }
-
-        CoordonneeHome.update( _coordonnee );
-        addInfo( INFO_COORDONNEE_UPDATED, getLocale( request ) );
 
         return redirectView( request, VIEW_MANAGE_COORDONNEES );
     }

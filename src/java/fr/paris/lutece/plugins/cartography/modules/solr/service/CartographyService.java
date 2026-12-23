@@ -48,6 +48,10 @@ import org.apache.commons.lang3.StringUtils;
 import java.util.Map.Entry;
 
 import fr.paris.lutece.plugins.carto.business.BasemapHome;
+import fr.paris.lutece.plugins.carto.business.Coordonnee;
+import fr.paris.lutece.plugins.cartography.modules.solr.indexer.SolrCoordinateIndexer;
+import fr.paris.lutece.plugins.search.solr.indexer.SolrIndexer;
+import fr.paris.lutece.plugins.search.solr.indexer.SolrIndexerService;
 import fr.paris.lutece.plugins.carto.business.DataLayer;
 import fr.paris.lutece.plugins.carto.business.DataLayerHome;
 import fr.paris.lutece.plugins.carto.business.DataLayerMapTemplate;
@@ -338,4 +342,45 @@ public class CartographyService
         }
     }
 
+    /**
+     * Tells whether the users can add objects to a data layer from the public page: its type must be editable on one of the maps
+     * 
+     * @param datalayer
+     *            the data layer
+     * @return true if the data layer is editable
+     */
+    public static boolean isEditable( DataLayer datalayer )
+    {
+        return DataLayerMapTemplateHome.getDataLayerMapTemplatesList( ).stream( )
+                .filter( mapLayer -> mapLayer.getIdDataLayer( ) == datalayer.getId( ) )
+                .map( mapLayer -> DataLayerTypeHome.findByPrimaryKey( mapLayer.getLayerType( ) ) ).flatMap( Optional::stream )
+                .anyMatch( DataLayerType::getEditable );
+    }
+
+    /**
+     * Adds new objects to the Solr index, without indexing the whole site again
+     * 
+     * @param listCoordonnees
+     *            the objects
+     */
+    public static void index( List<Coordonnee> listCoordonnees )
+    {
+        for ( SolrIndexer indexer : SolrIndexerService.getIndexers( ) )
+        {
+            if ( SolrCoordinateIndexer.NAME.equals( indexer.getName( ) ) && indexer.isEnable( ) )
+            {
+                for ( Coordonnee coordonnee : listCoordonnees )
+                {
+                    try
+                    {
+                        SolrIndexerService.write( indexer.getDocuments( String.valueOf( coordonnee.getId( ) ) ) );
+                    }
+                    catch( IOException e )
+                    {
+                        AppLogService.error( "Error indexing the object {}, it will be added by the next full indexing", coordonnee.getId( ), e );
+                    }
+                }
+            }
+        }
+    }
 }
