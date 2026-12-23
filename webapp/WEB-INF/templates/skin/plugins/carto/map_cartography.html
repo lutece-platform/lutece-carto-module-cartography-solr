@@ -1,25 +1,20 @@
 	<@div class='position-relative'>
     <@div id='forms-admin-map' params='style="height: 400px; width: 100%"'></@div>
     <@button color='default' id='admin-forms-map-toggle'>
-        <@icon style='compress' title='Compresser' />
+        <@icon style='map' /> #i18n{module.cartography.solr.manage_map.toggleMap}
     </@button> 
 </@div>
 
 
-<p  id="search_adress">
-	#i18n{module.cartography.solr.manage_map.search_adress}
-	<@input type='text' id='center_map' name='center_map'  maxlength=255 tabIndex='6' />
-	<@input type="hidden" id='4_idAddress' name='4_idAddress'  value="" />
-	<@input type="hidden" id='4_geometry' name='4_geometry'  value="" />
-</p>
+<div id="map-error" class="text-danger fw-bold mt-2" role="alert" hidden></div>
 
+<#include "/skin/plugins/address/modules/autocomplete/include/suggestPOI.html" />
+<div id="search_adress" class="my-3">
+	<label class="form-label" for="center_map-input">#i18n{module.cartography.solr.manage_map.search_adress}</label>
+	<@suggestPOIInput id='center_map' name='center_map' />
+</div>
+<@setupSuggestPOI />
 
-
-
-
-<link href="css/admin/style/bootstrap4/all.min.css" rel="stylesheet">
-<link rel="stylesheet" type="text/css" href="js/jquery/plugins/toastr/toastr.min.css" >
-<script src="js/jquery/plugins/toastr/toastr.min.js"></script>
 <link href="js/plugins/carto/leaflet/leaflet.css" rel="stylesheet" />
 <link href="js/plugins/carto/leaflet/MarkerCluster.css" rel="stylesheet" />
 <link href="js/plugins/leaflet/leaflet/MarkerCluster.Default.css" rel="stylesheet" />
@@ -32,6 +27,19 @@
 <script type="text/javascript" src="js/plugins/carto/leafletdraw/leaflet-localfr.js"></script>
 
 <script type="text/javascript">
+// Displays an error under the map for a few seconds
+let mapErrorTimeout;
+function showMapError( message ) {
+	const mapError = document.getElementById( 'map-error' );
+	mapError.textContent = message;
+	mapError.hidden = false;
+	clearTimeout( mapErrorTimeout );
+	mapErrorTimeout = setTimeout( hideMapError, 10000 );
+}
+function hideMapError( ) {
+	document.getElementById( 'map-error' ).hidden = true;
+}
+
 //Before map(s) is(are) being initialized.
 var _round = function(num, len) {
     return Math.round(num*(Math.pow(10, len)))/(Math.pow(10, len));
@@ -106,7 +114,7 @@ var getPopupContent = function(layer) {
 			
 			if ( intersection ) 
 			{
-				toastr.error('#i18n{module.cartography.solr.manage_map.error.createPolygonExclusif}');
+				showMapError('#i18n{module.cartography.solr.manage_map.error.createPolygonExclusif}');
 				document.getElementById('coordinate_polygon').value = "";
 				if ( document.getElementById("action_createCoordonnee") != null )
 					document.getElementById("action_createCoordonnee").disabled = true;
@@ -155,7 +163,7 @@ var getPopupContent = function(layer) {
 	    	var intersection = isPolylineIntersect( layer );
 			if ( intersection.features.length > 0 ) 
 			{
-				toastr.error('#i18n{module.cartography.solr.manage_map.error.createPolylineExclusif}');
+				showMapError('#i18n{module.cartography.solr.manage_map.error.createPolylineExclusif}');
 				document.getElementById('coordinate_polyline').value = "";
 				if ( document.getElementById("action_createCoordonnee") != null )
 					document.getElementById("action_createCoordonnee").disabled = true;
@@ -212,7 +220,7 @@ var getPopupContent = function(layer) {
 
 			if ( intersection ) 
 			{
-				toastr.error('#i18n{module.cartography.solr.manage_map.error.createPolygonExclusif}');
+				showMapError('#i18n{module.cartography.solr.manage_map.error.createPolygonExclusif}');
 				isErrorVertex = true;
 			}
 		    
@@ -221,11 +229,11 @@ var getPopupContent = function(layer) {
 			    var markerEdit = L.marker(latlngs[i]);
 
 			    if ( !isMarkerInsideMultiPolygon( markerEdit, polygonInclusion ) ) {
-					toastr.error('#i18n{module.cartography.solr.manage_map.error.createPointInclusive}');
+					showMapError('#i18n{module.cartography.solr.manage_map.error.createPointInclusive}');
 					isErrorVertex = true;
 				}
 			    if ( !isMarkerOutsideMultiPolygon( markerEdit, polygonExclusion ) ) {
-					toastr.error('#i18n{module.cartography.solr.manage_map.error.createPointExclusif}');
+					showMapError('#i18n{module.cartography.solr.manage_map.error.createPointExclusif}');
 					isErrorVertex = true;
 				}
 			    if ( isErrorVertex )
@@ -241,11 +249,11 @@ var getPopupContent = function(layer) {
 		}
 		else if (layerEdited instanceof L.Marker){
 			if ( !isMarkerInsideMultiPolygon( layerEdited, polygonInclusion ) ) {
-				toastr.error('#i18n{module.cartography.solr.manage_map.error.createPointInclusive}');
+				showMapError('#i18n{module.cartography.solr.manage_map.error.createPointInclusive}');
 				return;
 			}
 			if ( !isMarkerOutsideMultiPolygon( layerEdited, polygonExclusion ) ) {
-				toastr.error('#i18n{module.cartography.solr.manage_map.error.createPointExclusif}');
+				showMapError('#i18n{module.cartography.solr.manage_map.error.createPointExclusif}');
 				return;
 			}
 			
@@ -268,7 +276,7 @@ var getPopupContent = function(layer) {
 			
 			if ( intersection.features.length > 0 ) 
 			{
-				toastr.error('#i18n{module.cartography.solr.manage_map.error.createPolylineExclusif}');
+				showMapError('#i18n{module.cartography.solr.manage_map.error.createPolylineExclusif}');
 				isErrorVertex = true;
 			}
 		    
@@ -278,12 +286,12 @@ var getPopupContent = function(layer) {
 
 			    if (! isMarkerInsideMultiPolygon(markerEdit, polygonInclusion) ) {
 					console.log("vertex en dehors de la zone");
-					toastr.error('#i18n{module.cartography.solr.manage_map.error.createPointInclusive}');
+					showMapError('#i18n{module.cartography.solr.manage_map.error.createPointInclusive}');
 					isErrorVertex = true;
 				}
 			    if ( !isMarkerOutsideMultiPolygon( markerEdit, polygonExclusion ) ) {
 					console.log("vertex en dehors de la zone");
-					toastr.error('#i18n{module.cartography.solr.manage_map.error.createPointExclusif}');
+					showMapError('#i18n{module.cartography.solr.manage_map.error.createPointExclusif}');
 					isErrorVertex = true;
 				}
 			    if ( isErrorVertex )
@@ -924,14 +932,15 @@ var getPopupContent = function(layer) {
 	  _onClick: function () {
 	    // our hack
 	    if ( !isMarkerInsideMultiPolygon( this._marker, polygonInclusion ) ) {
-	    	toastr.error('#i18n{module.cartography.solr.manage_map.error.createPointInclusive}');
+	    	showMapError('#i18n{module.cartography.solr.manage_map.error.createPointInclusive}');
 	    	return;
 	    }
 	    if ( !isMarkerOutsideMultiPolygon( this._marker, polygonExclusion ) ) {
-	    	toastr.error('#i18n{module.cartography.solr.manage_map.error.createPointExclusif}');
+	    	showMapError('#i18n{module.cartography.solr.manage_map.error.createPointExclusif}');
 	    	return;
 		}
 	    
+	    hideMapError( );
 	    document.getElementById('coordinate_x').value= this._marker.getLatLng().lng;
 	    document.getElementById('coordinate_y').value= this._marker.getLatLng().lat;
 	    // original code
@@ -963,11 +972,11 @@ var getPopupContent = function(layer) {
 		});
 
 		if ( !isMarkerInsideMultiPolygon( marker, polygonInclusion ) ) {
-			toastr.error('#i18n{module.cartography.solr.manage_map.error.createPointInclusive}');
+			showMapError('#i18n{module.cartography.solr.manage_map.error.createPointInclusive}');
 			return;
 	    }
 		if ( !isMarkerOutsideMultiPolygon( marker, polygonExclusion ) ) {
-			toastr.error('#i18n{module.cartography.solr.manage_map.error.createPointExclusif}');
+			showMapError('#i18n{module.cartography.solr.manage_map.error.createPointExclusif}');
 			return;
 		}
 		//document.getElementById('coordinate_polygon').value = document.getElementById('coordinate_polygon').value + marker.getLatLng().lng + "," + marker.getLatLng().lat +";";
@@ -990,7 +999,7 @@ var getPopupContent = function(layer) {
 		var limitVertex = '${limit_vertex}';
 		if ( markersLength >= limitVertex )
 		{
-			toastr.error('#i18n{module.cartography.solr.manage_map.error.toomuchvertex}');
+			showMapError('#i18n{module.cartography.solr.manage_map.error.toomuchvertex}');
 			return;
 		}
 		
@@ -1001,11 +1010,11 @@ var getPopupContent = function(layer) {
 		});
 
 		if ( !isMarkerInsideMultiPolygon( marker, polygonInclusion ) ) {
-			toastr.error('#i18n{module.cartography.solr.manage_map.error.createPointInclusive}');
+			showMapError('#i18n{module.cartography.solr.manage_map.error.createPointInclusive}');
 			return;
 		}
 		if ( !isMarkerOutsideMultiPolygon( marker, polygonExclusion ) ) {
-			toastr.error('#i18n{module.cartography.solr.manage_map.error.createPointExclusif}');
+			showMapError('#i18n{module.cartography.solr.manage_map.error.createPointExclusif}');
 			return;
 		}
 		
@@ -1034,118 +1043,63 @@ var getPopupContent = function(layer) {
 	
 	mapsPlaceholder.push( map );
 
-// Add local storage param to show/hide map 
-$( function(){
-    const map = '#forms-admin-map', btnMap = '#forms-admin-map + button';
-    let mapVisibity = localStorage.getItem( 'admin-forms-map-visibility' );
-    let isMapVisible = mapVisibity != null ? ( mapVisibity === 'true' ) : true;
-    if( !isMapVisible ){
-        $( map ).toggle();
-        $( btnMap ).children().toggleClass('fa-expand');
-    }
-    $( '#admin-forms-map-toggle' ).on( 'click', function(){
-        $( map ).toggle();
-        $( btnMap ).children().toggleClass('fa-expand');
-        localStorage.setItem( 'admin-forms-map-visibility' , !isMapVisible )
-    });
-})
+// The button shows or hides the map, the choice is kept in the local storage
+const mapElement = document.getElementById( 'forms-admin-map' );
+const mapToggle = document.getElementById( 'admin-forms-map-toggle' );
+const MAP_VISIBILITY_KEY = 'admin-forms-map-visibility';
+
+function setMapVisible( isVisible ) {
+	mapElement.hidden = !isVisible;
+	mapToggle.setAttribute( 'aria-expanded', isVisible );
+	if ( isVisible ) {
+		// Leaflet cannot compute the size of a hidden map
+		map.invalidateSize( );
+	}
+}
+
+mapToggle.setAttribute( 'type', 'button' );
+mapToggle.setAttribute( 'aria-controls', 'forms-admin-map' );
+mapToggle.addEventListener( 'click', function( ) {
+	const isVisible = mapElement.hidden;
+	setMapVisible( isVisible );
+	localStorage.setItem( MAP_VISIBILITY_KEY, isVisible );
+} );
+setMapVisible( localStorage.getItem( MAP_VISIBILITY_KEY ) !== 'false' );
+
+// The selected address moves the map and, if the users can place a point, sets its position
+const addressSearch = document.getElementById( 'center_map' );
+new window.SuggestPOI( addressSearch );
+addressSearch.addEventListener( window.SuggestPOI.EVT_SELECT, function( event ) {
+	const poi = event.detail.poi;
+	const lat = poi ? parseFloat( poi.y ) : NaN;
+	const lng = poi ? parseFloat( poi.x ) : NaN;
+
+	if ( isNaN( lat ) || isNaN( lng ) ) {
+		return;
+	}
+
+	const marker = L.marker( [ lat, lng ] );
+
+	if ( typeof typeDraw !== 'undefined' && typeDraw === 'Point' ) {
+		if ( !isMarkerInsideMultiPolygon( marker, polygonInclusion ) ) {
+			showMapError( '#i18n{module.cartography.solr.manage_map.error.createPointInclusive}' );
+			return;
+		}
+		if ( !isMarkerOutsideMultiPolygon( marker, polygonExclusion ) ) {
+			showMapError( '#i18n{module.cartography.solr.manage_map.error.createPointExclusif}' );
+			return;
+		}
+		document.getElementById( 'coordinate_x' ).value = lng;
+		document.getElementById( 'coordinate_y' ).value = lat;
+	}
+
+	hideMapError( );
+	if ( markerPoint !== undefined && map.hasLayer( markerPoint ) ) {
+		map.removeLayer( markerPoint );
+	}
+	setMapVisible( true );
+	marker.addTo( map );
+	map.setView( marker.getLatLng( ), 15 );
+	markerPoint = marker;
+} );
 </script>
-
-<link rel="stylesheet" type="text/css" href="js/jquery/plugins/ui/css/jquery-ui.css"/>
-
-<script type="text/javascript" src="js/jquery/jQuery.onReady.js"></script>
-<script type="text/javascript" src="js/jquery/plugins/ui/jquery-ui.custom-autocomplete.min.js"></script>
-<script type="text/javascript" src="jsp/site/plugins/address/modules/autocomplete/SetupSuggestPOI.js.jsp"></script>
-<script type="text/javascript" src="js/plugins/address/modules/autocomplete/jQuery.suggestPOI.js"></script>
-
-<script type="text/javascript">
-        $(window).on( 'load', function () {
-            const currStep=$('.step-current .step-content'), hasCheckAdr=currStep.find('.checkaddress').length;
-            if( hasCheckAdr > 0 ){
-                currStep.addClass('checkadress');
-                currStep.find('[name="action_doSaveStep"]').attr('disabled','disabled');
-            }
-
-            var jAdresse = $('#center_map');
-            var jAdresseId = $('#4_idAddress');
-            var jAdresseX = $('#coordinate_x');
-            var jAdresseY = $('#coordinate_y');
-            var jAdresseGeometry = $('#4_geometry');
-            
-            
-            jAdresse.suggestPOI();
-            jAdresse.bind( $.suggestPOI.EVT_SELECT, function (event) {
-                event.preventDefault();
-                var marker = L.marker( [event.poi.y, event.poi.x]);
-                if ( typeDraw === 'Point' )
-        		{
-	                if (! isMarkerInsideMultiPolygon( marker, polygonInclusion ) || !isMarkerOutsideMultiPolygon( marker, polygonExclusion ) ) {
-						toastr.error('#i18n{module.cartography.solr.manage_map.error.createPointInclusive}');
-						return;
-					}
-	                if ( !isMarkerOutsideMultiPolygon( marker, polygonExclusion ) ) {
-						toastr.error('#i18n{module.cartography.solr.manage_map.error.createPointExclusif}');
-						return;
-					}
-	                jAdresseGeometry.val(event.poi.type);
-	                jAdresseY.val(event.poi.y);
-	                jAdresseX.val(event.poi.x);
-        		}
-                if ( markerPoint != undefined && map.hasLayer(markerPoint) )
-    		    {
-    		    	map.removeLayer( markerPoint )
-    		    }
-                marker.addTo(map);
-                map.setView(marker.getLatLng(), 15);
-                markerPoint = marker;
-                
-                jAdresseId.val(event.poi.id);
-				jAdresse.addClass('wssuggest');
-				jAdresse.removeClass('is-invalid').next('.invalid-feedback').remove();
-            });
-			
-			/* Remove unused field with wsadress */
-			$('#4_address_results').remove();
-			
-			/* JIRA :           																	 */
-			/* Check if an entry has been selected in the data list and prevent from validating step */
-            
-
-            var wsv = sessionStorage.getItem('wsvalidated_4');
-            if( wsv === 'done' ){
-                jAdresse.addClass('wssuggest');
-                jAdresse.removeClass('is-invalid').next('.invalid-feedback').remove();
-                $('[name="action_doSaveStep"]').removeAttr('disabled');
-            } 
-
-            if( hasCheckAdr > 0 ){
-                jAdresse.on( 'focus', (e) => {
-                    if( $(e.target).hasClass('wsvalidated') ){
-                        $(e.target).addClass('wssuggest');
-                    }
-                });
-                
-                jAdresse.on( 'keyup', (e) => {
-                    if( $(e.target).hasClass('wssuggest') ){
-                        $(e.target).removeClass('wssuggest').removeClass('wsvalidated');
-                        $('.btn-action').attr('disabled','disabled');
-                    }
-                });
-                
-                jAdresse.on( 'blur', (e) => {
-                    if( !$(e.target).hasClass('wssuggest') ){
-                        $(e.target).addClass('is-invalid');
-                        $(e.target).next('.invalid-feedback').length===0 ? $(e.target).after('<div class="invalid-feedback">Vous devez sélectionner un adresse dans la liste proposée.</div>') : '';
-                        $('.btn-action').attr('disabled','disabled');
-                        $(e.target).focus();
-                    } else {
-                        $(e.target).addClass('wsvalidated').removeClass('wssuggest').removeClass('is-invalid').next('.invalid-feedback').remove();
-                        $('.btn-action').removeAttr('disabled');
-                        sessionStorage.setItem('wsvalidated_4', 'done');
-                    }
-                });
-            }
-            
-        });
-</script>
-
